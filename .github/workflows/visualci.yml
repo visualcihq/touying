@@ -1,0 +1,41 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  references:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Install tytanic (binary)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tytanic@0.4.1
+
+      - name: Render the references
+        run: |
+          tt update || true
+          mkdir visualci-out
+          for d in features/cover-spacing features/list-cover-tightness features/item-by-item features/show-rules; do
+            find "tests/$d" -path '*/ref/*.png' | while read -r f; do
+              name="${f#tests/}"
+              name="${name/\/ref\//-}"
+              mkdir -p "visualci-out/$(dirname "$name")"
+              cp "$f" "visualci-out/$name"
+            done
+          done
+          find visualci-out -name '*.png' | wc -l
+
+      - name: Send them to VisualCI
+        uses: DocSpring/visualci/clients/github-action@v0.2.35
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
